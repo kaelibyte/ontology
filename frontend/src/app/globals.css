@@ -1,0 +1,557 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@plugin "@tailwindcss/typography";
+
+@variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+   OPEN NOTEBOOK — DESIGN FOUNDATION ("Stitch Studio")
+
+   A dark-first research studio in the visual language of stitch.google.com:
+   near-black layered surfaces, one soft atmospheric gradient, electric blue
+   for action, violet for the AI voice, coral only for destruction.
+
+   The laws, in one breath:
+     azure acts · violet speaks (AI/system voice) · coral destroys, and only destroys
+     amber warns, never the action hue · color never washes a reading surface
+     surfaces lift with one soft shadow and a hairline of light
+     controls are pills, cards are 16px, inputs are 12px · mono is for data
+     gradient is atmosphere, never text — one field per view, never decoration
+
+   Layering: raw palette + semantic raws live in :root and are overridden by
+   `.dark`; every alias defined with var() re-resolves automatically — never
+   duplicate aliases into the dark block.
+   ========================================================================== */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-figtree), "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-spline-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: var(--font-figtree), "Helvetica Neue", Arial, sans-serif;
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-tint: var(--danger-tint);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
+  /* surfaces & ink — exposed for direct product use */
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-recessed: var(--surface-recessed);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-bg-deep: var(--bg-deep);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+
+  /* owned hues — exposed as utilities (bg-action, text-ai, border-note…) */
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-bright: var(--action-bright);
+  --color-action-tint: var(--action-tint);
+  --color-on-action-tint: var(--on-action-tint);
+  --color-ai: var(--ai);
+  --color-ai-deep: var(--ai-deep);
+  --color-ai-tint: var(--ai-tint);
+  --color-web: var(--web);
+  --color-web-tint: var(--web-tint);
+  --color-note: var(--note);
+  --color-note-tint: var(--note-tint);
+  --color-video: var(--video);
+  --color-video-tint: var(--video-tint);
+  --color-audio: var(--audio);
+  --color-audio-tint: var(--audio-tint);
+  --color-paper: var(--paper);
+  --color-paper-tint: var(--paper-tint);
+  --color-insight: var(--insight);
+  --color-insight-tint: var(--insight-tint);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-warn: var(--warn);
+  --color-warn-deep: var(--warn-deep);
+  --color-warn-tint: var(--warn-tint);
+
+  /* content-type hues — dots, ticks, chips only; never washes */
+  --color-type-video: var(--type-video);
+  --color-type-video-soft: var(--type-video-soft);
+  --color-type-pdf: var(--type-pdf);
+  --color-type-pdf-soft: var(--type-pdf-soft);
+  --color-type-web: var(--type-web);
+  --color-type-web-soft: var(--type-web-soft);
+  --color-type-audio: var(--type-audio);
+  --color-type-audio-soft: var(--type-audio-soft);
+  --color-type-paper: var(--type-paper);
+  --color-type-paper-soft: var(--type-paper-soft);
+  --color-type-note: var(--type-note);
+  --color-type-note-soft: var(--type-note-soft);
+  --color-type-ai: var(--type-ai);
+  --color-type-ai-soft: var(--type-ai-soft);
+  --color-type-insight: var(--type-insight);
+  --color-type-insight-soft: var(--type-insight-soft);
+
+  /* evidence classes — citation chips & popovers */
+  --color-cite-source: var(--cite-source);
+  --color-cite-note: var(--cite-note);
+  --color-cite-derived: var(--cite-derived);
+  --color-cite-external: var(--cite-external);
+  --color-cite-synthesis: var(--cite-synthesis);
+  --color-cite-warn: var(--cite-warn);
+  --color-excerpt-wash: var(--excerpt-wash);
+
+  /* context states — per-source inclusion */
+  --color-ctx-full: var(--ctx-full);
+  --color-ctx-full-tint: var(--ctx-full-tint);
+  --color-ctx-insights: var(--ctx-insights);
+  --color-ctx-insights-tint: var(--ctx-insights-tint);
+
+  /* shape — pill controls, 16px cards, 12px inputs */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-3xl: 24px;
+
+  /* depth — one soft shadow, never a halo without an offset */
+  --shadow-soft: var(--shadow-soft);
+  --shadow-lift: var(--shadow-lift);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-overlay: var(--shadow-overlay);
+  --shadow-action: var(--shadow-action);
+}
+
+:root {
+  /* --------------------------------------------------------------
+     core palette — the owned hues, red-free except danger
+     -------------------------------------------------------------- */
+  --action: #1a63d8;
+  --action-hover: #1554bd;
+  --action-bright: #1a73e8;
+  --action-tint: #e7efff;
+  --on-action-tint: #1554bd;
+
+  --ai: #6d28d9;
+  --ai-deep: #581c87;
+  --ai-tint: #f0e9ff;
+
+  --web: #146c36;
+  --web-tint: #e2f5e9;
+
+  --note: #92560a;
+  --note-tint: #fdf3d7;
+
+  --video: #be185d;
+  --video-tint: #fde7f0;
+
+  --audio: #0d6e66;
+  --audio-tint: #d9f2ef;
+
+  --paper: #475569;
+  --paper-tint: #edf0f5;
+
+  --insight: #7c3aed;
+  --insight-tint: #f1eafe;
+
+  --success: #15803d;
+  --success-tint: #e2f5e9;
+
+  --warn: #b45309;
+  --warn-deep: #92400e;
+  --warn-tint: #fdf3d7;
+
+  --danger: #c02b3e;
+  --danger-deep: #9f1e30;
+  --danger-tint: #fde8ea;
+
+  /* --------------------------------------------------------------
+     semantic raws — surfaces, ink, hairlines, action
+     -------------------------------------------------------------- */
+  --bg: #f6f7fb;
+  --bg-deep: #eef0f7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-recessed: #f1f3f9;
+  --surface-sunken: #e7eaf3;
+
+  --ink: #171923;
+  --ink-soft: #4a4f5d;
+  --ink-faint: #666c7c;
+  --ink-faintest: #9aa0ac;
+
+  --line: #e1e5f0;
+  --line-soft: #eceff6;
+  --line-strong: #171923;
+
+  --primary: var(--action);
+  --primary-hover: var(--action-hover);
+  --on-primary: #ffffff;
+
+  --excerpt-wash: #eef4ff;
+  --best-match: rgba(26, 115, 232, 0.14);
+  --best-match-ring: rgba(26, 115, 232, 0.2);
+
+  /* depth — soft, offset, hue-neutral shadow on light surfaces */
+  --shadow-soft: 0 1px 2px rgba(23, 25, 35, 0.05), 0 8px 24px rgba(23, 25, 35, 0.06);
+  --shadow-lift: 0 2px 4px rgba(23, 25, 35, 0.06), 0 14px 34px rgba(23, 25, 35, 0.1);
+  --shadow-pop: 0 2px 6px rgba(23, 25, 35, 0.08), 0 18px 44px rgba(23, 25, 35, 0.14);
+  --shadow-overlay: 0 8px 20px rgba(23, 25, 35, 0.12), 0 32px 80px rgba(23, 25, 35, 0.2);
+  --shadow-action: 0 6px 18px rgba(26, 99, 216, 0.24);
+
+  /* atmosphere — one gradient field per view */
+  --gradient-aurora: radial-gradient(900px 520px at 88% -8%, rgba(124, 58, 237, 0.12), transparent 62%),
+    radial-gradient(760px 460px at -8% 104%, rgba(77, 144, 254, 0.14), transparent 60%);
+  --gradient-brand: linear-gradient(135deg, #4d90fe 0%, #7c3aed 55%, #ff6b9a 100%);
+  --gradient-veil: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 60%);
+
+  /* --------------------------------------------------------------
+     aliases — re-resolve automatically in dark; defined once
+     -------------------------------------------------------------- */
+  /* content-type hues */
+  --type-video: var(--video);
+  --type-video-soft: var(--video-tint);
+  --type-pdf: var(--note);
+  --type-pdf-soft: var(--note-tint);
+  --type-web: var(--web);
+  --type-web-soft: var(--web-tint);
+  --type-audio: var(--audio);
+  --type-audio-soft: var(--audio-tint);
+  --type-paper: var(--paper);
+  --type-paper-soft: var(--paper-tint);
+  --type-note: var(--note);
+  --type-note-soft: var(--note-tint);
+  --type-ai: var(--ai);
+  --type-ai-soft: var(--ai-tint);
+  --type-insight: var(--insight);
+  --type-insight-soft: var(--insight-tint);
+
+  /* evidence classes */
+  --cite-source: var(--action-bright);
+  --cite-source-deep: var(--action);
+  --cite-note: var(--note);
+  --cite-note-deep: var(--warn-deep);
+  --cite-derived: var(--insight);
+  --cite-derived-deep: var(--ai-deep);
+  --cite-external: var(--paper);
+  --cite-external-deep: var(--paper);
+  --cite-synthesis: var(--ink-faint);
+  --cite-warn: var(--warn);
+
+  /* context states */
+  --ctx-full: var(--action);
+  --ctx-full-tint: var(--action-tint);
+  --ctx-insights: var(--note);
+  --ctx-insights-tint: var(--note-tint);
+  --ctx-off-ink: var(--ink-soft);
+  --ctx-off-bg: var(--surface-raised);
+
+  /* motion — 200ms, exponential ease-out */
+  --motion-fast: 0.15s;
+  --motion-base: 0.2s;
+  --motion-slow: 0.3s;
+  --ease-out-soft: cubic-bezier(0.2, 0, 0.2, 1);
+
+  /* --------------------------------------------------------------
+     shadcn semantic slots — the contract existing components use
+     -------------------------------------------------------------- */
+  --radius: 12px;
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--ink);
+  --primary-foreground: var(--on-primary);
+  --secondary: var(--surface-recessed);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-recessed);
+  --muted-foreground: var(--ink-soft);
+  --accent: var(--surface-sunken);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--action-bright);
+  --chart-1: var(--action);
+  --chart-2: var(--ai);
+  --chart-3: var(--note);
+  --chart-4: var(--video);
+  --chart-5: var(--paper);
+  --sidebar: var(--bg-deep);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--action);
+  --sidebar-primary-foreground: var(--on-primary);
+  --sidebar-accent: var(--surface);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--action-bright);
+}
+
+/* ============================================================================
+   DARK — overrides raw layers only; var() aliases re-resolve on their own
+   ========================================================================== */
+.dark {
+  /* core palette */
+  --action: #2f6fed;
+  --action-hover: #1f5fe0;
+  --action-bright: #8ab4f8;
+  --action-tint: #16243d;
+  --on-action-tint: #8ab4f8;
+
+  --ai: #b69cff;
+  --ai-deep: #cbb8ff;
+  --ai-tint: #241b3a;
+
+  --web: #7ddb9a;
+  --web-tint: #17291d;
+
+  --note: #f5c451;
+  --note-tint: #2f2717;
+
+  --video: #ff9bb5;
+  --video-tint: #3a1f2a;
+
+  --audio: #5eead4;
+  --audio-tint: #12302e;
+
+  --paper: #a9b6cc;
+  --paper-tint: #1f232b;
+
+  --insight: #c4a7ff;
+  --insight-tint: #291f42;
+
+  --success: #58d68d;
+  --success-tint: #17291d;
+
+  --warn: #f2b661;
+  --warn-deep: #f7ca86;
+  --warn-tint: #312617;
+
+  --danger: #ff8f8f;
+  --danger-deep: #ffb0b0;
+  --danger-tint: #3a1d21;
+
+  /* semantic raws */
+  --bg: #0f1014;
+  --bg-deep: #0a0b0f;
+  --surface: #191a1f;
+  --surface-raised: #1d1f26;
+  --surface-recessed: #15161b;
+  --surface-sunken: #282a31;
+
+  --ink: #f7f8fa;
+  --ink-soft: #c4c7c8;
+  --ink-faint: #9aa0a6;
+  --ink-faintest: #6b7280;
+
+  --line: #2b2e36;
+  --line-soft: #24262c;
+  --line-strong: #444748;
+
+  --primary: var(--action);
+  --primary-hover: var(--action-hover);
+  --on-primary: #ffffff;
+
+  --excerpt-wash: #1b2430;
+  --best-match: rgba(138, 180, 248, 0.18);
+  --best-match-ring: rgba(138, 180, 248, 0.24);
+
+  /* depth — layered black, never a colored halo */
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.22), 0 6px 18px rgba(0, 0, 0, 0.12);
+  --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.28), 0 14px 34px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 2px 6px rgba(0, 0, 0, 0.32), 0 18px 44px rgba(0, 0, 0, 0.42);
+  --shadow-overlay: 0 8px 20px rgba(0, 0, 0, 0.42), 0 32px 80px rgba(0, 0, 0, 0.56);
+  --shadow-action: 0 6px 18px rgba(47, 111, 237, 0.3);
+
+  /* atmosphere */
+  --gradient-aurora: radial-gradient(900px 520px at 88% -8%, rgba(98, 0, 238, 0.3), transparent 62%),
+    radial-gradient(760px 460px at -8% 104%, rgba(77, 144, 254, 0.2), transparent 60%);
+  --gradient-veil: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 60%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply antialiased;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground transition-colors;
+    background-image: var(--gradient-aurora);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+  }
+
+  ::selection {
+    background: var(--action-tint);
+    color: var(--ink);
+  }
+
+  :where(input, textarea, select) {
+    caret-color: var(--action-bright);
+  }
+
+  /* browser surfaces are part of the design */
+  * {
+    scrollbar-width: thin;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-faint);
+    background-clip: content-box;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* Ensure proper theme inheritance for popovers and dropdowns */
+  .dark {
+    color-scheme: dark;
+  }
+
+  :root {
+    color-scheme: light;
+  }
+
+  /* Ensure Radix UI components inherit theme properly */
+  [data-radix-popper-content-wrapper] {
+    @apply z-50;
+  }
+
+  /* Force theme inheritance for portaled content */
+  .dark [data-radix-popper-content-wrapper],
+  .dark [data-overlay-container] {
+    color-scheme: dark;
+  }
+
+  /* Ensure sidebar gets proper theme */
+  .app-sidebar {
+    background-color: var(--sidebar);
+    color: var(--sidebar-foreground);
+    border-color: var(--sidebar-border);
+  }
+
+  .sidebar-menu-item {
+    @apply transition-colors duration-150 ease-out;
+  }
+
+  .sidebar-menu-item:hover {
+    background-color: var(--sidebar-accent) !important;
+  }
+
+  /* Cards lift with one soft shadow and a hairline of light; hover raises it */
+  .card-hover {
+    @apply transition-all duration-200 cursor-pointer;
+  }
+
+  .card-hover:hover {
+    background-color: var(--surface-raised) !important;
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-lift);
+    transform: translateY(-1px);
+  }
+
+  /* Ensure clickable cards show pointer cursor */
+  .clickable-card {
+    cursor: pointer !important;
+  }
+
+  .clickable-card * {
+    cursor: pointer !important;
+  }
+
+  /* Remove blockquotes's extra quotes in rendered markdown */
+  .prose blockquote p::before,
+  .prose blockquote p::after {
+    content: none !important;
+  }
+
+  /* Tailwind preflight removes the browser defaults used by the editor preview. */
+  .w-md-editor-preview :where(.wmde-markdown ul) {
+    list-style-type: disc;
+  }
+
+  .w-md-editor-preview :where(.wmde-markdown ol) {
+    list-style-type: decimal;
+  }
+
+  /* Atmosphere utilities — a gradient field, never text */
+  .bg-aurora {
+    background-image: var(--gradient-aurora);
+  }
+
+  .bg-brand {
+    background-image: var(--gradient-brand);
+  }
+
+  .ring-focus {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--action-bright);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
