@@ -154,8 +154,14 @@ ruff:
 docs-links:
 	uv run python scripts/check_md_links.py --include-untracked
 
+# Renders the protected and hosted Compose models and validates the pins,
+# credentials and network policy. `docker compose config` only renders the
+# files; no container is created or started.
 deploy-check:
-	uv run pytest tests/test_ontology_deployment_config.py -q
+	@docker compose --env-file deploy/ontology/.env.example -f deploy/ontology/docker-compose.yml config --format json \
+		| uv run python scripts/ontology/validate_compose.py
+	@docker compose --env-file deploy/ontology/.env.example -f deploy/ontology/docker-compose.yml -f deploy/ontology/docker-compose.hosted.yml config --format json \
+		| uv run python scripts/ontology/validate_compose.py --hosted
 
 # === Docker Build Setup ===
 docker-buildx-prepare:

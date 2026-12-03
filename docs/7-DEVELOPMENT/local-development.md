@@ -162,11 +162,11 @@ lint rule or the frontend build fails.
 |-----|----------|
 | Backend | `uv sync --frozen`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run python -m mypy .`, `ONTOLOGY_DB_REQUIRED=1 uv run pytest tests/ontology -q` |
 | Frontend | `npm ci`, `npm run lint`, `npm test`, `npm run build` |
-| Deployment and docs | `uv run pytest tests/test_ontology_deployment_config.py -q`, `uv run python scripts/check_md_links.py` |
+| Deployment and docs | `make deploy-check` (renders the protected and hosted Compose models and validates them), `uv run python scripts/check_md_links.py` |
 
 Run them locally with `make lint` (ruff plus mypy), `make test-ontology`,
-`make docs-links`, and in `frontend/` with `npm run lint && npm test && npm run
-build`. `make deploy-check` runs the deployment-config suite.
+`make docs-links` and `make deploy-check`, and in `frontend/` with `npm run
+lint && npm test && npm run build`.
 
 The mypy settings live in `[tool.mypy]` in `pyproject.toml`.
 

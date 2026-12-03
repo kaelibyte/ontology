@@ -109,9 +109,18 @@ jobs:
         run: uv sync --frozen
 
       # Resolves the protected and hosted Compose models and validates the
-      # pins, credentials and network policy. Needs the docker CLI only.
-      - name: Validate deployment configuration
-        run: uv run pytest tests/test_ontology_deployment_config.py -q
+      # pins, credentials and network policy. `docker compose config` only
+      # renders the files; no container is created or started.
+      - name: Validate the protected deployment configuration
+        run: |
+          set -euo pipefail
+          render() {
+            docker compose --env-file deploy/ontology/.env.example "$@" \
+              -f deploy/ontology/docker-compose.yml config --format json
+          }
+          render | uv run python scripts/ontology/validate_compose.py
+          render -f deploy/ontology/docker-compose.hosted.yml \
+            | uv run python scripts/ontology/validate_compose.py --hosted
 
       - name: Check markdown links
         run: uv run python scripts/check_md_links.py
