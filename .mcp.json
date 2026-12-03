@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "surrealdb": {
+      "url": "https://mcp.surrealdb.com"
+    }
+  }
+}
