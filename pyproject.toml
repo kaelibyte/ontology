@@ -122,3 +122,15 @@ constraint-dependencies = [
     "langgraph-sdk>=0.4.6",
     "opentelemetry-api>=1.45.1",
 ]
+
+[tool.mypy]
+# tests/ and tests/integration/ each hold a conftest.py, which is not a package
+# module, so mypy needs this to map files to modules instead of stopping with
+# "Duplicate module named conftest".
+explicit_package_bases = true
+# Third-party packages without a py.typed marker (surreal_commands,
+# podcast_creator, marker) are untyped by omission, not by mistake.
+ignore_missing_imports = true
+# Without this plugin mypy cannot see `field: T = Field(default)`, so every
+# model's defaulted field looks like a required argument.
+plugins = ["pydantic.mypy"]

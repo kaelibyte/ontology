@@ -1,5 +1,5 @@
-.PHONY: run frontend check ruff database lint api start-all stop-all status clean-cache worker worker-start worker-stop worker-restart
-.PHONY: docker-buildx-prepare docker-buildx-clean docker-buildx-reset
+.PHONY: dev dev-down run frontend check ruff database db-stop lint api api-stop start-all stop-all status clean-cache worker worker-start worker-stop worker-restart
+.PHONY: test-ontology docs-links deploy-check docker-buildx-prepare docker-buildx-clean docker-buildx-reset
 .PHONY: docker-push docker-push-latest docker-release docker-build-local tag export-docs
 .PHONY: release-test release-stack release-stack-down
 
@@ -15,8 +15,125 @@ GHCR_IMAGE := ghcr.io/kaelibyte/open-notebook
 # Build platforms
 PLATFORMS := linux/amd64,linux/arm64
 
+# === Native development (no Docker; see docs/7-DEVELOPMENT/local-development.md) ===
+# Every recipe below loads .env (copy .env.example) and talks to a local
+# SurrealDB process, so the inner loop starts no containers. Set SURREAL_BIN in
+# .env or PATH when `surreal` is not on PATH.
+SURREAL_BIN ?= surreal
+# The database bind address defaults to the host and port of SURREAL_URL in
+# .env (ws://127.0.0.1:8000/rpc -> 127.0.0.1:8000), so the server `make
+# database` starts and the address the API connects to cannot disagree.
+# Override SURREAL_URL on the command line to derive it from another value.
+SURREAL_URL ?= $(shell sed -n 's/^SURREAL_URL=//p' .env 2>/dev/null | head -1)
+SURREAL_SERVER ?= $(patsubst wss://%,%,$(patsubst ws://%,%,$(SURREAL_URL)))
+SURREAL_BIND ?= $(word 1,$(subst /, ,$(SURREAL_SERVER)))
+SURREAL_STORAGE ?= surrealkv
+SURREAL_DATA_DIR ?= surreal_data
+SURREAL_USER ?= root
+SURREAL_PASS ?= root
+SURREAL_PIDFILE ?= $(SURREAL_DATA_DIR)/surreal.pid
+# The `dev` recipe changes directory into frontend/ to run the UI, so its
+# cleanup resolves paths against the repository root explicitly.
+SURREAL_ROOT := $(CURDIR)
+SURREAL_PIDFILE_ABS := $(SURREAL_ROOT)/$(SURREAL_PIDFILE)
+API_PORT ?= 5055
+
 database:
-	docker compose up -d surrealdb
+	@test -n "$(SURREAL_BIND)" || (echo "usage: make database [SURREAL_BIND=127.0.0.1:8000]"; exit 1)
+	@if [ -f "$(SURREAL_PIDFILE)" ] && kill -0 "$$(cat $(SURREAL_PIDFILE))" 2>/dev/null; then \
+		echo "✅ SurrealDB already running (pid $$(cat $(SURREAL_PIDFILE)))"; \
+		exit 0; \
+	fi
+	@rm -f "$(SURREAL_PIDFILE)"
+	@command -v "$(SURREAL_BIN)" >/dev/null 2>&1 || \
+		(echo "❌ $(SURREAL_BIN) not found. Install SurrealDB v2 or set SURREAL_BIN in .env (docs/7-DEVELOPMENT/local-development.md)."; exit 1)
+	@mkdir -p "$(SURREAL_DATA_DIR)"
+	@echo "🗄️  Starting local SurrealDB ($(SURREAL_STORAGE)) on $(SURREAL_BIND)..."
+	@set +e; \
+	"$(SURREAL_BIN)" start --no-banner --log info \
+		--bind "$(SURREAL_BIND)" --user "$(SURREAL_USER)" --pass "$(SURREAL_PASS)" \
+		"$(SURREAL_STORAGE):$(SURREAL_DATA_DIR)/data.db" \
+		> "$(SURREAL_DATA_DIR)/surreal.log" 2>&1 & \
+	started=$$!; \
+	i=0; until curl -sf "http://$(SURREAL_BIND)/health" >/dev/null 2>&1 || [ "$$i" -ge 30 ]; do i=$$((i+1)); sleep 1; done; \
+	p=$$(pgrep -P "$$started" 2>/dev/null | head -1); [ -n "$$p" ] || p=$$started; \
+	if [ "$$i" -ge 30 ] || ! kill -0 "$$p" 2>/dev/null || grep -q "Address already in use" "$(SURREAL_DATA_DIR)/surreal.log" 2>/dev/null; then \
+		echo "❌ Could not start SurrealDB on $(SURREAL_BIND); see $(SURREAL_DATA_DIR)/surreal.log"; \
+		kill "$$started" "$$p" 2>/dev/null; rm -f "$(SURREAL_PIDFILE)"; exit 1; \
+	fi; \
+	echo "$$p" > "$(SURREAL_PIDFILE)"; \
+	echo "   ✅ SurrealDB ready (pid $$p), log: $(SURREAL_DATA_DIR)/surreal.log"
+
+db-stop:
+	@if [ -f "$(SURREAL_PIDFILE)" ] && kill -0 "$$(cat $(SURREAL_PIDFILE))" 2>/dev/null; then \
+		kill "$$(cat $(SURREAL_PIDFILE))" && echo "🛑 SurrealDB stopped"; \
+	else \
+		echo "SurrealDB not running"; \
+	fi
+	@rm -f "$(SURREAL_PIDFILE)"
+
+# One entry point for the whole stack: database, API, worker and UI, exactly as
+# they run on a developer machine. The UI runs in the foreground; the API, the
+# worker and the database run in the background, and the trap removes every one
+# of them when this recipe ends -- Ctrl-C, the UI exiting, or a startup failure.
+# `make` itself ignores SIGINT while a recipe runs, so Ctrl-C reaches this
+# recipe's shell, which is what handles it. `make dev-down` stops the same
+# processes when a previous run was interrupted in a way that left them behind.
+dev: database
+	@command -v uv >/dev/null 2>&1 || (echo "❌ uv not found (https://docs.astral.sh/uv/)."; kill "$$(cat $(SURREAL_PIDFILE))" 2>/dev/null; exit 1)
+	@test -f .env || (echo "❌ No .env. Run: cp .env.example .env"; kill "$$(cat $(SURREAL_PIDFILE))" 2>/dev/null; exit 1)
+	@test -d frontend/node_modules || (echo "❌ frontend/node_modules missing. Run: cd frontend && npm ci"; kill "$$(cat $(SURREAL_PIDFILE))" 2>/dev/null; exit 1)
+	@set -a; . ./.env; set +a; \
+	hostport=$(SURREAL_BIND); \
+	uv sync --frozen --quiet || exit 1; \
+	ui_pid=; \
+	cleanup() { \
+		for p in $$uv_pids; do \
+			[ -n "$$p" ] && kill "$$p" 2>/dev/null; \
+		done; \
+		[ -n "$$ui_pid" ] && kill "$$ui_pid" 2>/dev/null; \
+		kill "$$(cat "$(SURREAL_PIDFILE_ABS)" 2>/dev/null)" 2>/dev/null; \
+		rm -f "$(SURREAL_PIDFILE_ABS)"; \
+	}; \
+	trap 'cleanup; exit 0' INT TERM EXIT; \
+	uv run --env-file .env uvicorn api.main:app --host 127.0.0.1 --port "$${API_PORT:-$(API_PORT)}" --reload \
+		> "$(SURREAL_DATA_DIR)/api.log" 2>&1 & uv_pids=$$!; \
+	uv run --env-file .env surreal-commands-worker --import-modules commands \
+		--max-tasks "$${OPEN_NOTEBOOK_WORKER_MAX_TASKS:-5}" > "$(SURREAL_DATA_DIR)/worker.log" 2>&1 & uv_pids="$$uv_pids $$!"; \
+	j=0; until curl -sf "http://$$hostport/health" >/dev/null 2>&1 || [ "$$j" -ge 60 ]; do j=$$((j+1)); sleep 1; done; \
+	if [ "$$j" -ge 60 ]; then \
+		echo "❌ SurrealDB did not answer on $$hostport; see $(SURREAL_DATA_DIR)/surreal.log"; \
+		exit 1; \
+	fi; \
+	echo "✅ Stack up (Ctrl-C stops database, API, worker and UI)"; \
+	echo "   DB:   ws://$$hostport/rpc   (log: $(SURREAL_DATA_DIR)/surreal.log)"; \
+	echo "   API:  http://127.0.0.1:$${API_PORT:-$(API_PORT)}/docs   (log: $(SURREAL_DATA_DIR)/api.log)"; \
+	echo "   UI:   http://127.0.0.1:3000"; \
+	echo "   logs: $(SURREAL_DATA_DIR)/{surreal,api,worker}.log"; \
+	cd frontend && npm run dev
+
+# Recovery for an interrupted `make dev`. Also stops a local SurrealDB whose
+# pid file is stale or missing but whose port is held, by killing the process
+# listening on the configured bind address.
+dev-down:
+	@$(MAKE) --no-print-directory db-stop
+	@pkill -f "uvicorn api.main:app" || true
+	@pkill -f "surreal-commands-worker" || true
+	@pkill -f "next dev" || true
+	@port="$(SURREAL_BIND)"; \
+	pid=$$(lsof -nP -tiTCP:$${port##*:} -sTCP:LISTEN 2>/dev/null | head -1); \
+	if [ -z "$$pid" ]; then \
+		pid=$$(pgrep -f "surreal start .*--bind $$port" 2>/dev/null | head -1); \
+	fi; \
+	if [ -n "$$pid" ] && ps -p "$$pid" -o comm= 2>/dev/null | grep -q surreal; then \
+		kill "$$pid" 2>/dev/null && echo "🛑 SurrealDB on $$port stopped"; \
+	fi
+
+# Run the ontology suite against a local SurrealDB: no container is started.
+# Without a local binary or SURREAL_URL the database fixtures skip; set
+# ONTOLOGY_DB_REQUIRED=1 to fail instead.
+test-ontology:
+	uv run pytest tests/ontology -q
 
 run:
 	@echo "⚠️  Warning: Starting frontend only. For full functionality, use 'make start-all'"
@@ -25,11 +142,20 @@ run:
 frontend:
 	cd frontend && npm run dev
 
+# The same checks .github/workflows/ci.yml runs (docs/7-DEVELOPMENT/local-development.md).
 lint:
+	uv run ruff check .
+	uv run ruff format --check .
 	uv run python -m mypy .
 
 ruff:
 	ruff check . --fix
+
+docs-links:
+	uv run python scripts/check_md_links.py --include-untracked
+
+deploy-check:
+	uv run pytest tests/test_ontology_deployment_config.py -q
 
 # === Docker Build Setup ===
 docker-buildx-prepare:
@@ -153,15 +279,15 @@ tag:
 	git push origin "v$$version"
 
 
-dev:
-	docker compose -f examples/docker-compose-dev.yml --project-directory . up --build
-
 full:
 	docker compose -f examples/docker-compose-full-local.yml --project-directory . up --build
 
 
 api:
-	uv run --env-file .env run_api.py
+	uv run --env-file .env uvicorn api.main:app --host 127.0.0.1 --port $(API_PORT)
+
+api-stop:
+	@pkill -f "uvicorn api.main:app" || true
 
 .PHONY: worker worker-start worker-stop worker-restart
 
@@ -180,39 +306,23 @@ worker-restart: worker-stop
 	@$(MAKE) worker-start
 
 # === Service Management ===
-start-all:
-	@echo "🚀 Starting Open Notebook (Database + API + Worker + Frontend)..."
-	@echo "📊 Starting SurrealDB..."
-	@docker compose up -d surrealdb
-	@sleep 3
-	@echo "🔧 Starting API backend..."
-	@uv run run_api.py &
-	@sleep 3
-	@echo "⚙️ Starting background worker..."
-	@uv run --env-file .env surreal-commands-worker --import-modules commands --max-tasks "$${OPEN_NOTEBOOK_WORKER_MAX_TASKS:-5}" &
-	@sleep 2
-	@echo "🌐 Starting Next.js frontend..."
-	@echo "✅ All services started!"
-	@echo "📱 Frontend: http://localhost:3000"
-	@echo "🔗 API: http://localhost:5055"
-	@echo "📚 API Docs: http://localhost:5055/docs"
-	cd frontend && npm run dev
+# `make dev` is the single entry point (database + API + worker + UI).
+# `make start-all` is the same thing, kept for muscle memory.
+start-all: dev
 
-stop-all:
-	@echo "🛑 Stopping all Open Notebook services..."
-	@pkill -f "next dev" || true
-	@pkill -f "surreal-commands-worker" || true
-	@pkill -f "run_api.py" || true
-	@pkill -f "uvicorn api.main:app" || true
-	@docker compose down
+stop-all: dev-down
 	@echo "✅ All services stopped!"
 
 status:
 	@echo "📊 Open Notebook Service Status:"
-	@echo "Database (SurrealDB):"
-	@docker compose ps surrealdb 2>/dev/null || echo "  ❌ Not running"
+	@echo "Database (SurrealDB, local process):"
+	@if [ -f "$(SURREAL_PIDFILE)" ] && kill -0 "$$(cat $(SURREAL_PIDFILE))" 2>/dev/null; then \
+		echo "  ✅ Running (pid $$(cat $(SURREAL_PIDFILE)), log $(SURREAL_DATA_DIR)/surreal.log)"; \
+	else \
+		echo "  ❌ Not running"; \
+	fi
 	@echo "API Backend:"
-	@pgrep -f "run_api.py\|uvicorn api.main:app" >/dev/null && echo "  ✅ Running" || echo "  ❌ Not running"
+	@pgrep -f "uvicorn api.main:app" >/dev/null && echo "  ✅ Running" || echo "  ❌ Not running"
 	@echo "Background Worker:"
 	@pgrep -f "surreal-commands-worker" >/dev/null && echo "  ✅ Running" || echo "  ❌ Not running"
 	@echo "Next.js Frontend:"

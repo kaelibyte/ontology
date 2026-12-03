@@ -8,6 +8,7 @@ code spans are ignored). Exits 1 if any broken link is found.
 Run locally:  python3 scripts/check_md_links.py
 """
 
+import argparse
 import os
 import re
 import subprocess
@@ -30,11 +31,37 @@ def tracked_markdown_files(root: str) -> list[str]:
     return [line for line in out.splitlines() if line]
 
 
-def main() -> int:
+def markdown_files(root: str, *, include_untracked: bool = False) -> list[str]:
+    """Tracked markdown, optionally plus new files that are not committed yet.
+
+    A pull request is a set of commits, so new pages are tracked by the time CI
+    runs on any later push: including untracked files changes nothing there. It
+    matters only for the author's working tree, where it checks a guide that
+    was just written before the commit that adds it.
+    """
+    files = tracked_markdown_files(root)
+    if include_untracked:
+        out = subprocess.check_output(
+            ["git", "ls-files", "--others", "--exclude-standard", "*.md"],
+            text=True,
+            cwd=root,
+        )
+        files += [line for line in out.splitlines() if line]
+    return files
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--include-untracked",
+        action="store_true",
+        help="also check new markdown files that are not committed yet",
+    )
+    args = parser.parse_args(argv)
     root = repo_root()
     broken: list[str] = []
 
-    for rel in tracked_markdown_files(root):
+    for rel in markdown_files(root, include_untracked=args.include_untracked):
         path = os.path.join(root, rel)
         try:
             with open(path, encoding="utf-8") as fh:

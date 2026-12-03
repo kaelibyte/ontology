@@ -1,11 +1,13 @@
 """Shared fixtures for ontology database tests.
 
 The tests run against a real SurrealDB v2 over its RPC endpoint because the
-schema, transactions and record links are what is under test. Set
-``SURREAL_URL`` (and ``SURREAL_USER``/``SURREAL_PASSWORD``) to point at one;
-otherwise the suite starts the pinned ``surrealdb/surrealdb:v2`` image on a
-free local port for the session. When neither is available the tests skip,
-unless ``ONTOLOGY_DB_REQUIRED=1`` turns that into a failure in CI.
+schema, transactions and record links are what under test. Set ``SURREAL_URL``
+(and ``SURREAL_USER``/``SURREAL_PASSWORD``) to point at one; otherwise the
+suite starts a local ``surreal`` executable on a free port for the session and
+never starts a container. The executable is ``SURREAL_BIN`` when set, else
+``surreal`` on ``PATH``. When neither a configured server nor a local binary is
+available the tests skip, unless ``ONTOLOGY_DB_REQUIRED=1`` turns that into a
+failure in CI.
 """
 
 from __future__ import annotations
@@ -19,22 +21,28 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, NoReturn
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = "surrealdb/surrealdb:v2"
+# The major version the schema and migrations are written against. The local
+# binary may be any v2 build; the release verification elsewhere pins the exact
+# one the container image runs.
+SUPPORTED_MAJOR = "2."
 
 
 def _required() -> bool:
     return os.getenv("ONTOLOGY_DB_REQUIRED") == "1"
 
 
-def _missing(message: str) -> None:
+def _missing(message: str) -> NoReturn:
+    # Always raises -- it skips, or fails under ONTOLOGY_DB_REQUIRED -- so mypy
+    # narrows the value that was just tested for None after a call to it.
     if _required():
         pytest.fail(message)
     pytest.skip(message)
+    raise AssertionError("unreachable: pytest.fail/pytest.skip raise")
 
 
 def _free_port() -> int:
@@ -83,19 +91,27 @@ class SurrealServer:
                 self.process.kill()
 
 
-def _startup_failure(log_path: Path) -> str:
-    """Missing prerequisites skip; a container that starts and dies is a failure.
+def _local_binary() -> str | None:
+    """The ``surreal`` executable for a local server: SURREAL_BIN, else PATH."""
+    configured = os.getenv("SURREAL_BIN")
+    if configured:
+        return configured if os.access(configured, os.X_OK) else None
+    return shutil.which("surreal")
 
-    The suite now starts the server before running, so a server that exits
-    after accepting its port (an unsupported kernel feature, a bad command)
-    can no longer be written off as "Docker is unavailable": every test then
-    fails on its first connection with the server's own reason next to it.
+
+def _startup_failure(log_path: Path) -> str:
+    """Missing prerequisites skip; a server that starts and dies is a failure.
+
+    The suite starts the server before running, so a server that exits after
+    accepting its port (an unsupported storage engine, a bad command) can no
+    longer be written off as "SurrealDB is unavailable": every test then fails
+    on its first connection with the server's own reason next to it.
     """
     try:
         output = log_path.read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
         output = ""
-    message = f"The pinned {IMAGE} exited during startup"
+    message = "The local SurrealDB server exited during startup"
     if output:
         message = f"{message}: {output[-2000:]}"
     log_path.unlink(missing_ok=True)
@@ -116,42 +132,46 @@ def surreal_server() -> Iterator[SurrealServer]:
             or "root",
         )
         return
-    if shutil.which("docker") is None:
-        _missing("SURREAL_URL is unset and Docker is unavailable for SurrealDB")
+    binary = _local_binary()
+    if binary is None:
+        _missing(
+            "SURREAL_URL is unset and no local 'surreal' executable was found "
+            "(set SURREAL_BIN or put surreal on PATH; see docs/7-DEVELOPMENT/local-development.md)"
+        )
     try:
         version = subprocess.run(
-            ["docker", "run", "--rm", IMAGE, "version"],
+            [binary, "version"],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=60,
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        _missing(f"Cannot start {IMAGE}: {exc}")
+        _missing(f"Cannot run {binary}: {exc}")
     if version.returncode != 0:
-        _missing(f"Cannot start {IMAGE}: {version.stderr.strip()}")
-    if not version.stdout.strip().startswith("2."):
-        _missing(f"The pinned image is not SurrealDB v2: {version.stdout.strip()}")
+        _missing(f"Cannot run {binary}: {version.stderr.strip()}")
+    if not version.stdout.strip().startswith(SUPPORTED_MAJOR):
+        _missing(f"{binary} is not SurrealDB v2: {version.stdout.strip()}")
     port = _free_port()
     password = secrets.token_hex(8)
-    name = f"ontology-db-{secrets.token_hex(4)}"
-    log_path = Path(tempfile.gettempdir()) / f"{name}.log"
+    workdir = Path(tempfile.mkdtemp(prefix="ontology-db-"))
+    log_path = workdir / "server.log"
     log = log_path.open("w")
     process = subprocess.Popen(
         [
-            "docker",
-            "run",
-            "--rm",
-            "--name",
-            name,
-            "-p",
-            f"127.0.0.1:{port}:8000",
-            IMAGE,
+            binary,
             "start",
+            "--no-banner",
+            "--log",
+            "warn",
+            "--bind",
+            f"127.0.0.1:{port}",
             "--user",
             "root",
             "--pass",
             password,
+            # Memory engine: session-scoped, discarded with the process, so no
+            # state carries between runs and no container is involved.
             "memory",
         ],
         stdout=log,
@@ -171,12 +191,7 @@ def surreal_server() -> Iterator[SurrealServer]:
     finally:
         server.stop()
         log.close()
-        subprocess.run(
-            ["docker", "rm", "-f", name],
-            capture_output=True,
-            check=False,
-            timeout=60,
-        )
+        shutil.rmtree(workdir, ignore_errors=True)
 
 
 @pytest.fixture()
