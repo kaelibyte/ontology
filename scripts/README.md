@@ -3,8 +3,8 @@
 ## ontology/
 
 Operator scripts for a protected ontology deployment (#25). They are not
-imported by the API or the worker. The full procedure is in
-[the release and recovery runbook](../docs/7-DEVELOPMENT/ontology-release-runbook.md).
+imported by the API or the worker. The deployment they operate is described in
+[the protected deployment guide](../deploy/ontology/README.md).
 
 | Script | What it does |
 |---|---|

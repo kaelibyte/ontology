@@ -5,3 +5,25 @@ __pycache__/
 *.pyc
 .next/
 .env
+
+# Environment files (keep the documented template)
+.env.*
+!.env.example
+
+# Native development state (make database / make dev)
+surreal_data/
+notebook_data/
+data/
+tmp/
+*.db
+*.log
+
+# Python build and check caches
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editor files
+*.swp
+*.swo

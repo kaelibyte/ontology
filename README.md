@@ -28,6 +28,24 @@ tests and the deployed configuration come from that project and from work review
   imported corpus can actually reach review.
 - Not yet done: repository-level CI, release packaging and container publishing.
 
+## Development
+
+The development loop runs natively — a local SurrealDB process, `uv` and `npm`,
+with no container in the inner loop:
+
+```bash
+cp .env.example .env
+uv sync
+(cd frontend && npm ci)
+make dev
+```
+
+That starts the database, the API, the worker and the UI. Prerequisites, the
+settings compose used to provide, and the test commands are in
+[docs/7-DEVELOPMENT/local-development.md](docs/7-DEVELOPMENT/local-development.md). Docker is used only for
+release verification (`make release-test`) and the protected deployment
+(`deploy/ontology/README.md`).
+
 ## Layout
 
 - `open_notebook/ontology/` — the feature: importer, extraction, claims, editions,
@@ -38,5 +56,6 @@ tests and the deployed configuration come from that project and from work review
 - `frontend/` — the UI, including the Requirements workspace, viewer and graph.
 - `scripts/ontology/` — operator tooling (backup, recovery, archive, probes).
 - `deploy/ontology/` — deployment profiles and the pinned verifier lock.
-- `tests/ontology/` — the feature's test suite.
+- `tests/ontology/` — the feature's test suite (runs against a local SurrealDB).
+- `docs/7-DEVELOPMENT/local-development.md` — the native development guide.
 - `docs/5-CONFIGURATION/ontology.md` — the operator guide as shipped.

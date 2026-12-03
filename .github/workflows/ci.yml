@@ -1,0 +1,126 @@
+name: CI
+
+# Checks the pull request against the same commands a developer runs locally
+# (docs/7-DEVELOPMENT/local-development.md). Nothing here builds or starts a container: the
+# ontology tests use a local SurrealDB binary, the same way `make test-ontology`
+# does. Release verification, which does use containers, is issue #6.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Any SurrealDB v2 works; this is the version the pinned image ships.
+  SURREALDB_VERSION: v2.7.0
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+jobs:
+  backend:
+    name: Backend (lint, format, types, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install SurrealDB ${{ env.SURREALDB_VERSION }}
+        run: |
+          set -euo pipefail
+          archive="surreal-${SURREALDB_VERSION}.linux-amd64.tgz"
+          curl -sSL -o /tmp/surreal.tgz \
+            "https://github.com/surrealdb/surrealdb/releases/download/${SURREALDB_VERSION}/${archive}"
+          tar xzf /tmp/surreal.tgz -C /tmp surreal
+          install -m 0755 /tmp/surreal /usr/local/bin/surreal
+          surreal version
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format check
+        run: uv run ruff format --check .
+
+      - name: Type check
+        run: uv run python -m mypy .
+
+      # The database-backed tests start their own SurrealDB process on a free
+      # port and use a fresh namespace each; no container is started. REQUIRED
+      # turns a missing binary into a failure instead of a skip.
+      - name: Ontology tests against a local SurrealDB
+        env:
+          ONTOLOGY_DB_REQUIRED: "1"
+        run: uv run pytest tests/ontology -q
+
+  frontend:
+    name: Frontend (lint, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+  deployment:
+    name: Deployment config and docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # Resolves the protected and hosted Compose models and validates the
+      # pins, credentials and network policy. `docker compose config` only
+      # renders the files; no container is created or started.
+      - name: Validate the protected deployment configuration
+        run: |
+          set -euo pipefail
+          render() {
+            docker compose --env-file deploy/ontology/.env.example "$@" \
+              -f deploy/ontology/docker-compose.yml config --format json
+          }
+          render | uv run python scripts/ontology/validate_compose.py
+          render -f deploy/ontology/docker-compose.hosted.yml \
+            | uv run python scripts/ontology/validate_compose.py --hosted
+
+      - name: Check markdown links
+        run: uv run python scripts/check_md_links.py
